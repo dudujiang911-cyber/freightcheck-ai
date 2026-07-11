@@ -77,11 +77,12 @@ function App() {
   const [toast, setToast] = useState("");
   const [highlightResult, setHighlightResult] = useState(false);
   const resultRef = useRef(null);
+  const toastTimerRef = useRef(null);
 
   const showToast = (message) => {
     setToast(message);
-    window.clearTimeout(window.__freightcheckToast);
-    window.__freightcheckToast = window.setTimeout(() => setToast(""), 2200);
+    window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(""), 2200);
   };
 
   const copyText = async (text, successMessage) => {
@@ -258,7 +259,10 @@ function MiniProgramContent({ activeTab, onStart }) {
           >
             先测一票报价
           </button>
-          <button className="flex-1 rounded-2xl border border-white/35 bg-white/10 px-4 py-3 text-sm font-black text-white transition hover:bg-white/15 active:scale-[0.98]">
+          <button
+            onClick={onStart}
+            className="flex-1 rounded-2xl border border-white/35 bg-white/10 px-4 py-3 text-sm font-black text-white transition hover:bg-white/15 active:scale-[0.98]"
+          >
             看报价区间
           </button>
         </div>
