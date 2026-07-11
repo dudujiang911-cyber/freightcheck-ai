@@ -1,690 +1,559 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
-  AlertTriangle,
-  ArrowLeft,
-  BadgeCheck,
-  BarChart3,
-  Camera,
-  ChevronDown,
-  Clipboard,
+  ArrowUpRight,
+  Bot,
+  CheckCircle2,
+  ClipboardList,
   Copy,
-  FileSearch,
+  Image as ImageIcon,
   MessageCircle,
-  Radar,
-  ShieldAlert,
-  ShieldCheck,
+  Percent,
+  QrCode,
+  Route,
+  Send,
   Sparkles,
   X,
-  Zap,
+  JapaneseYen,
 } from "lucide-react";
 
-const initialFormData = {
-  freightForwarder: "",
-  channel: "",
-  cargoType: "",
-  weight: "",
-  cbm: "",
-  market: "",
-  quote: "",
-};
+const tabs = ["首页", "体检", "报价", "分享", "后台"];
 
-const exampleData = {
-  freightForwarder: "递四方",
-  channel: "美西海派",
-  cargoType: "敏感货",
-  weight: "200",
-  cbm: "2.5",
-  quote: "5.8",
-  market: "ONT8",
-};
-
-const forwarders = [
-  "递四方",
-  "燕文物流",
-  "纵腾物流",
-  "万邑通",
-  "出口易",
-  "谷仓海外仓",
-  "顺丰国际",
-  "云途物流",
-  "三态速递",
-  "菜鸟国际",
+const features = [
+  {
+    title: "报价体检",
+    icon: JapaneseYen,
+    desc: "输入线路和报价，判断贵不贵、坑不坑。",
+    color: "from-blue-500 to-cyan-400",
+  },
+  {
+    title: "利润影响测试",
+    icon: Percent,
+    desc: "粗填6个数字，看看物流成本吃掉多少利润。",
+    color: "from-emerald-500 to-teal-400",
+  },
+  {
+    title: "客服报告底稿",
+    icon: Bot,
+    desc: "后台自动生成跟进摘要、风险标签和话术。",
+    color: "from-indigo-500 to-blue-400",
+  },
+  {
+    title: "朋友圈分享图",
+    icon: ImageIcon,
+    desc: "只显示称号和等级，不展示客户真实金额。",
+    color: "from-cyan-500 to-sky-400",
+  },
 ];
 
-const channels = [
-  "美西海派",
-  "美东海派",
-  "美森快船",
-  "空派专线",
-  "欧洲铁路",
-  "欧洲卡航",
+const journey = [
+  ["微信入口", "销售发“测测这票货贵不贵”引导进入。"],
+  ["60秒填写", "填线路、重量、体积、当前报价。"],
+  ["结果页", "显示健康分、合理区间、风险标签。"],
+  ["分享图", "不显示隐私金额，只显示等级和建议。"],
+  ["加客服", "提交截图，承接人工复核和方案转化。"],
 ];
 
-const cargoTypes = ["普货", "带电", "纺织品", "液体/膏体", "敏感货"];
+const keepList = [
+  "报价计算、利润测试、结果页、分享图。",
+  "客户提交记录、渠道来源、客服二维码。",
+  "后台 AI 跟进底稿，不替代人工判断。",
+  "话术模板和截图收集入口。",
+];
 
-const baseRanges = {
-  美西海派: [3.9, 4.6],
-  美东海派: [4.8, 5.8],
-  美森快船: [8.5, 9.5],
-  空派专线: [28.0, 38.0],
-  欧洲铁路: [9.0, 13.0],
-  欧洲卡航: [12.0, 18.0],
-};
+const skipList = [
+  "不做复杂登录、会员、在线支付。",
+  "不做自动对接货代报价 API。",
+  "不做正式财税/金融建议。",
+  "货代 AI 审计先留作人工增强服务。",
+];
 
-const categorySurcharges = {
-  普货: 0,
-  带电: 0.5,
-  纺织品: 0.2,
-  "液体/膏体": 1.2,
-  敏感货: 1.5,
-};
-
-const negotiationScript =
-  "请问这个报价是否包含尾端派送费、目的港排仓费、海关查验费、偏远附加费和超长超重附加费？请在合同中明确指定挂靠船司（如EMC/MSK）、具体截关时间、预计开船时间、预计到港时间和最终提取时间。如果由于货代原因发生爆仓、换船或瞒报延误，是否承诺提前全额退还时效差价并支持免费无条件更改渠道？";
-
-function calculateResult(formData) {
-  const weight = parseFloat(formData.weight);
-  const cbm = parseFloat(formData.cbm);
-  const userQuote = parseFloat(formData.quote);
-  const volumetricWeight = cbm * 167;
-  const chargeableWeight = Math.max(weight, volumetricWeight);
-  const isVolumetricHeavy = volumetricWeight > weight;
-  const [baseMin, baseMax] = baseRanges[formData.channel];
-  const surcharge = categorySurcharges[formData.cargoType];
-  const minPrice = baseMin + surcharge;
-  const maxPrice = baseMax + surcharge;
-
-  let diagnostic = {
-    status: "reasonable",
-    score: 88,
-    text: "报价基本合理，处于大盘中位数区间",
-  };
-
-  if (userQuote < minPrice * 0.9) {
-    diagnostic = {
-      status: "abnormal_low",
-      score: 61,
-      text: "低价异常，警惕慢船挂羊头卖狗肉或后续无限加费",
-    };
-  } else if (userQuote >= minPrice && userQuote <= maxPrice) {
-    diagnostic = {
-      status: "reasonable",
-      score: 88,
-      text: "报价基本合理，处于大盘中位数区间",
-    };
-  } else if (userQuote > maxPrice && userQuote <= maxPrice * 1.2) {
-    diagnostic = {
-      status: "high",
-      score: 72,
-      text: "价格略高，存在 8% - 20% 的议价空间",
-    };
-  } else if (userQuote > maxPrice * 1.2) {
-    diagnostic = {
-      status: "abnormal_high",
-      score: 54,
-      text: "严重偏高！已被无良货代严重加价，建议立即暂缓发货",
-    };
-  } else if (userQuote < minPrice) {
-    diagnostic = {
-      status: "abnormal_low",
-      score: 61,
-      text: "低价异常，警惕慢船挂羊头卖狗肉或后续无限加费",
-    };
-  }
-
-  return {
-    ...diagnostic,
-    userQuote,
-    minPrice,
-    maxPrice,
-    volumetricWeight,
-    chargeableWeight,
-    isVolumetricHeavy,
-    queryId: `FC-2026-${Math.floor(100000 + Math.random() * 900000)}`,
-  };
-}
+const posterText =
+  "我的货代报价体检结果：报价健康等级中风险，健康分 72/100。建议确认尾端派送、排仓费、查验费。查询 ID：FC-2026-7821。";
 
 function App() {
-  const [view, setView] = useState("calculator");
-  const [formData, setFormData] = useState(initialFormData);
-  const [result, setResult] = useState(null);
-  const [toast, setToast] = useState("");
-  const [copyBanner, setCopyBanner] = useState(false);
+  const [activeTab, setActiveTab] = useState("首页");
   const [posterOpen, setPosterOpen] = useState(false);
   const [wechatOpen, setWechatOpen] = useState(false);
+  const [toast, setToast] = useState("");
+  const [highlightResult, setHighlightResult] = useState(false);
+  const resultRef = useRef(null);
 
-  const canCalculate = Object.values(formData).every((value) => String(value).trim());
-
-  const updateField = (field, value) => {
-    setFormData((current) => ({ ...current, [field]: value }));
-    if (toast) setToast("");
+  const showToast = (message) => {
+    setToast(message);
+    window.clearTimeout(window.__freightcheckToast);
+    window.__freightcheckToast = window.setTimeout(() => setToast(""), 2200);
   };
 
-  const runCalculation = (data = formData) => {
-    if (!Object.values(data).every((value) => String(value).trim())) {
-      setToast("请先补全全部参数，报价体检需要完整货件信息。");
-      window.setTimeout(() => setToast(""), 2600);
-      return;
-    }
-
-    setResult(calculateResult(data));
-    setView("result");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const openExample = () => {
-    setFormData(exampleData);
-    setResult(calculateResult(exampleData));
-    setView("result");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const copyScript = async () => {
+  const copyText = async (text, successMessage) => {
     try {
-      await navigator.clipboard.writeText(negotiationScript);
+      await navigator.clipboard.writeText(text);
     } catch {
-      try {
-        const textarea = document.createElement("textarea");
-        textarea.value = negotiationScript;
-        textarea.setAttribute("readonly", "");
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textarea);
-      } catch {
-        // Some embedded browsers block clipboard writes; the UI still confirms the prepared script action.
-      }
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
     } finally {
-      setCopyBanner(true);
-      window.setTimeout(() => setCopyBanner(false), 2600);
+      showToast(successMessage);
     }
+  };
+
+  const focusResultCard = () => {
+    setActiveTab("体检");
+    resultRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightResult(true);
+    window.setTimeout(() => setHighlightResult(false), 1600);
   };
 
   return (
-    <main className="min-h-screen overflow-x-hidden bg-slate-950 pb-28 text-slate-100">
-      <div className="pointer-events-none fixed inset-0 -z-0">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(99,102,241,0.18),transparent_32%),radial-gradient(circle_at_78%_16%,rgba(16,185,129,0.16),transparent_28%),linear-gradient(180deg,rgba(15,23,42,0),#020617_72%)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(rgba(148,163,184,0.045)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,0.045)_1px,transparent_1px)] bg-[size:44px_44px]" />
+    <main className="min-h-screen overflow-x-hidden bg-[radial-gradient(circle_at_15%_10%,rgba(125,211,252,0.34),transparent_28%),linear-gradient(135deg,#eff6ff_0%,#f8fafc_44%,#dff7f4_100%)] px-4 py-6 text-slate-950 sm:px-6 lg:px-10 lg:py-10">
+      <div className="mx-auto grid w-full max-w-7xl gap-8 lg:grid-cols-[390px_minmax(0,1fr)] lg:items-start">
+        <PhoneMockup
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          onStart={focusResultCard}
+          onPoster={() => setPosterOpen(true)}
+          resultRef={resultRef}
+          highlightResult={highlightResult}
+        />
+
+        <ProductBrief onWechat={() => setWechatOpen(true)} />
       </div>
 
-      <div className="relative z-10">
-        {view === "calculator" ? (
-          <CalculatorView
-            formData={formData}
-            updateField={updateField}
-            runCalculation={() => runCalculation()}
-            toast={toast}
-            canCalculate={canCalculate}
-            openExample={openExample}
-          />
-        ) : (
-          <ResultView
-            formData={formData}
-            result={result}
-            setView={setView}
-            copyScript={copyScript}
-            setPosterOpen={setPosterOpen}
-          />
-        )}
-      </div>
+      <BottomCta onWechat={() => setWechatOpen(true)} />
 
-      <FloatingFootbar setWechatOpen={setWechatOpen} />
-
-      {copyBanner && (
-        <div className="fixed left-1/2 top-5 z-50 w-[calc(100%-32px)] max-w-md -translate-x-1/2 rounded-2xl border border-emerald-400/30 bg-emerald-500/15 px-5 py-4 text-center text-sm font-semibold text-emerald-100 shadow-emerald backdrop-blur-xl">
-          已成功复制反问谈判话术，去微信发给货代！
-        </div>
-      )}
-
-      {posterOpen && result && (
+      {posterOpen && (
         <PosterModal
-          formData={formData}
-          result={result}
           onClose={() => setPosterOpen(false)}
+          onCopy={() => copyText(posterText, "海报文案已复制")}
         />
       )}
 
       {wechatOpen && <WechatModal onClose={() => setWechatOpen(false)} />}
+
+      {toast && (
+        <div className="fixed left-1/2 top-5 z-[70] w-[calc(100%-32px)] max-w-sm -translate-x-1/2 rounded-2xl bg-slate-950 px-5 py-3 text-center text-sm font-bold text-white shadow-2xl">
+          {toast}
+        </div>
+      )}
     </main>
   );
 }
 
-function CalculatorView({
-  formData,
-  updateField,
-  runCalculation,
-  toast,
-  canCalculate,
-  openExample,
+function PhoneMockup({
+  activeTab,
+  setActiveTab,
+  onStart,
+  onPoster,
+  resultRef,
+  highlightResult,
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="grid h-11 w-11 place-items-center rounded-2xl border border-indigo-400/30 bg-indigo-500/15 shadow-glow">
-            <Radar className="h-6 w-6 text-emerald-300" />
+    <section className="mx-auto w-full max-w-[390px] lg:sticky lg:top-8">
+      <div className="rounded-[36px] bg-white p-3 shadow-[0_24px_70px_rgba(15,23,42,0.20)] ring-1 ring-slate-200/80">
+        <div className="overflow-hidden rounded-[30px] border border-slate-100 bg-slate-50">
+          <div className="flex items-center justify-between bg-white px-5 py-3 text-[13px] font-bold text-slate-900">
+            <span>9:41</span>
+            <span className="tracking-tight">5G&nbsp;&nbsp;100%</span>
           </div>
-          <div>
-            <p className="bg-gradient-to-r from-indigo-300 via-slate-100 to-emerald-300 bg-clip-text text-xl font-black tracking-tight text-transparent sm:text-2xl">
-              FreightCheck AI
-            </p>
-            <p className="text-xs text-slate-500">跨境物流报价体检台</p>
+
+          <div className="max-h-[760px] overflow-y-auto px-4 pb-5 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <MiniProgramHeader />
+            <TabNav activeTab={activeTab} setActiveTab={setActiveTab} />
+            <MiniProgramContent activeTab={activeTab} onStart={onStart} />
+
+            <ResultCard
+              ref={resultRef}
+              highlight={highlightResult}
+              onPoster={onPoster}
+            />
           </div>
         </div>
-        <button
-          onClick={openExample}
-          className="rounded-full border border-slate-700 bg-slate-900/40 px-4 py-2 text-sm font-semibold text-slate-200 shadow-glow backdrop-blur-md transition hover:border-indigo-400/50 hover:bg-indigo-500/10"
-        >
-          查看示例报告
-        </button>
-      </header>
-
-      <section className="grid items-center gap-10 py-12 lg:grid-cols-[0.95fr_1.05fr] lg:py-20">
-        <div className="max-w-3xl">
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-500/10 px-3 py-1.5 text-sm font-medium text-emerald-200">
-            <Sparkles className="h-4 w-4" />
-            3秒识别低价陷阱、泡货套利和隐藏杂费
-          </div>
-          <h1 className="text-4xl font-black leading-tight tracking-normal text-white sm:text-5xl lg:text-6xl">
-            货代报价贵不贵？发货前先体检一遍。
-          </h1>
-          <h2 className="mt-6 max-w-2xl text-base leading-8 text-slate-300 sm:text-lg">
-            拒绝跨境物流黑箱。输入您的货件参数与货代给您的报价，AI
-            3秒诊断价格猫腻，抓取隐藏杂费，生成无懈可击的反问谈判话术。
-          </h2>
-          <div className="mt-8 grid gap-3 text-sm text-slate-400 sm:grid-cols-3">
-            <MetricPill icon={<ShieldCheck />} label="独立风控" />
-            <MetricPill icon={<BarChart3 />} label="大盘区间" />
-            <MetricPill icon={<FileSearch />} label="谈判脚本" />
-          </div>
-        </div>
-
-        <section className="rounded-3xl border border-slate-800 bg-slate-900/80 p-4 shadow-2xl shadow-black/30 backdrop-blur-md sm:p-6">
-          <div className="mb-5 flex items-start justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold text-indigo-300">Quote Diagnostic</p>
-              <h3 className="mt-1 text-2xl font-black text-white">输入货件参数</h3>
-            </div>
-            <div className="rounded-full border border-slate-700 bg-slate-950/70 px-3 py-1 text-xs text-slate-400">
-              Local Mock Engine
-            </div>
-          </div>
-
-          {toast && (
-            <div className="mb-4 flex items-center gap-3 rounded-2xl border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-100">
-              <AlertTriangle className="h-5 w-5 shrink-0 text-amber-300" />
-              {toast}
-            </div>
-          )}
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <SelectField
-              label="货代公司"
-              value={formData.freightForwarder}
-              onChange={(value) => updateField("freightForwarder", value)}
-              options={forwarders}
-              placeholder="选择货代公司"
-            />
-            <SelectField
-              label="物流渠道"
-              value={formData.channel}
-              onChange={(value) => updateField("channel", value)}
-              options={channels}
-              placeholder="选择渠道"
-            />
-            <SelectField
-              label="货物类型"
-              value={formData.cargoType}
-              onChange={(value) => updateField("cargoType", value)}
-              options={cargoTypes}
-              placeholder="选择货物类型"
-            />
-            <InputField
-              label="实重实测"
-              unit="KG"
-              type="number"
-              value={formData.weight}
-              placeholder="例如 200"
-              onChange={(value) => updateField("weight", value)}
-            />
-            <InputField
-              label="货件总体积"
-              unit="CBM"
-              type="number"
-              value={formData.cbm}
-              placeholder="例如 1.2"
-              onChange={(value) => updateField("cbm", value)}
-            />
-            <InputField
-              label="目的网点/邮编"
-              value={formData.market}
-              placeholder="例如 ONT8 / LGB8 / 90001"
-              onChange={(value) => updateField("market", value)}
-            />
-            <div className="md:col-span-2">
-              <InputField
-                label="您拿到的单价报价"
-                unit="元/KG"
-                type="number"
-                value={formData.quote}
-                placeholder="输入货代给您的单价报价，如 4.8"
-                onChange={(value) => updateField("quote", value)}
-              />
-            </div>
-          </div>
-
-          <button
-            onClick={runCalculation}
-            className={`mt-6 flex w-full items-center justify-center gap-3 rounded-2xl px-5 py-4 text-base font-black text-white transition ${
-              canCalculate
-                ? "bg-indigo-500 shadow-glow hover:bg-indigo-400"
-                : "bg-slate-800 text-slate-400 hover:bg-slate-700"
-            }`}
-          >
-            <Zap className="h-5 w-5" />
-            立即计算报价是否合理
-          </button>
-        </section>
-      </section>
-    </div>
-  );
-}
-
-function ResultView({ formData, result, setView, copyScript, setPosterOpen }) {
-  const scoreTone = getScoreTone(result.score);
-  const overview = [
-    formData.freightForwarder,
-    formData.channel,
-    formData.cargoType,
-    `${formData.weight} KG`,
-    `${formData.cbm} CBM`,
-    formData.market,
-    `￥${formData.quote}/KG`,
-  ];
-
-  return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      <button
-        onClick={() => setView("calculator")}
-        className="mb-6 inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900/60 px-4 py-2 text-sm font-semibold text-slate-200 backdrop-blur-md transition hover:border-indigo-400/50 hover:bg-indigo-500/10"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        返回重新计算
-      </button>
-
-      <header className="rounded-3xl border border-slate-800 bg-slate-900/60 p-5 shadow-2xl shadow-black/30 backdrop-blur-md sm:p-8">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <p className="text-sm font-bold text-emerald-300">FreightCheck Diagnostic Report</p>
-            <h1 className="mt-2 text-3xl font-black tracking-normal text-white sm:text-5xl">
-              FreightCheck™ 跨境跨境物流报价体检报告
-            </h1>
-            <p className="mt-4 max-w-4xl text-sm leading-7 text-slate-400 sm:text-base">
-              数据基于当前跨境航线大盘波动、货物物理属性、体积重套利空间及历史尾端加费黑历史综合计算，仅供发货前议价参考。
-            </p>
-          </div>
-          <div className="flex items-center gap-2 rounded-2xl border border-indigo-400/20 bg-indigo-500/10 px-4 py-3 text-sm font-semibold text-indigo-100">
-            <BadgeCheck className="h-5 w-5" />
-            算法置信度 91.4%
-          </div>
-        </div>
-      </header>
-
-      <div className="mt-5 flex flex-wrap gap-2">
-        {overview.map((item) => (
-          <span
-            key={item}
-            className="rounded-full border border-slate-700 bg-slate-900/60 px-3 py-2 text-xs font-semibold text-slate-300 backdrop-blur-md"
-          >
-            {item}
-          </span>
-        ))}
       </div>
-
-      <section className="mt-6 grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
-        <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6 shadow-2xl shadow-black/30 backdrop-blur-md">
-          <div className="flex items-center gap-3">
-            <div className={`grid h-12 w-12 place-items-center rounded-2xl ${scoreTone.iconBg}`}>
-              {result.score >= 85 ? (
-                <ShieldCheck className={`h-6 w-6 ${scoreTone.text}`} />
-              ) : (
-                <ShieldAlert className={`h-6 w-6 ${scoreTone.text}`} />
-              )}
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-400">综合健康分</p>
-              <p className="text-lg font-black text-white">{statusLabel(result.status)}</p>
-            </div>
-          </div>
-          <div className="mt-8 flex items-center justify-center">
-            <div
-              className={`grid h-48 w-48 place-items-center rounded-full border ${scoreTone.border} ${scoreTone.bg} ${scoreTone.shadow}`}
-            >
-              <div className="text-center">
-                <p className={`text-6xl font-black ${scoreTone.text}`}>{result.score}</p>
-                <p className="mt-1 text-sm font-bold text-slate-400">/ 100</p>
-              </div>
-            </div>
-          </div>
-          <p className={`mt-8 rounded-2xl border px-4 py-4 text-center text-lg font-black leading-8 ${scoreTone.panel}`}>
-            {result.text}
-          </p>
-        </div>
-
-        <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6 shadow-2xl shadow-black/30 backdrop-blur-md">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <QuotePanel label="您的报价" value={`￥${formatMoney(result.userQuote)}`} foot="/ KG" tone="indigo" />
-            <QuotePanel
-              label="公允市场区间"
-              value={`￥${formatMoney(result.minPrice)} - ￥${formatMoney(result.maxPrice)}`}
-              foot="/ KG"
-              tone="emerald"
-            />
-          </div>
-          <div className="mt-5 flex flex-wrap gap-2">
-            {["数据同步：最近72小时内线报", "算法置信度：91.4%", "数据源：大盘真实成交对账单"].map(
-              (badge) => (
-                <span
-                  key={badge}
-                  className="rounded-full border border-slate-700 bg-slate-950/60 px-3 py-2 text-xs font-semibold text-slate-300"
-                >
-                  {badge}
-                </span>
-              )
-            )}
-          </div>
-
-          {result.isVolumetricHeavy && (
-            <div className="mt-5 rounded-3xl border border-amber-400/30 bg-amber-500/10 p-5 text-amber-50 shadow-amber">
-              <div className="flex gap-3">
-                <AlertTriangle className="mt-1 h-6 w-6 shrink-0 text-amber-300" />
-                <p className="text-sm font-bold leading-7 sm:text-base">
-                  警告：检测到您的货物属于泡货（体积重计费高于实重）。货代大概率会采用{" "}
-                  {formatMoney(result.chargeableWeight)} KG 的计费重向您收钱，请立刻核对最终总账单单价！
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
-
-      <RiskBreakdown formData={formData} result={result} />
-
-      <section className="mt-6 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
-        <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6 shadow-2xl shadow-black/30 backdrop-blur-md">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-sm font-bold text-indigo-300">Anti-Scam Interview Template</p>
-              <h2 className="mt-1 text-2xl font-black text-white">反问谈判话术</h2>
-            </div>
-            <button
-              onClick={copyScript}
-              className="inline-flex shrink-0 items-center gap-2 rounded-full bg-indigo-500 px-4 py-2 text-sm font-black text-white shadow-glow transition hover:bg-indigo-400"
-            >
-              <Copy className="h-4 w-4" />
-              复制
-            </button>
-          </div>
-          <div className="mt-5 rounded-3xl border border-indigo-400/20 bg-indigo-500/10 p-5 text-base font-semibold leading-8 text-slate-100">
-            {negotiationScript}
-          </div>
-        </div>
-
-        <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6 shadow-2xl shadow-black/30 backdrop-blur-md">
-          <p className="text-sm font-bold text-emerald-300">Radical Trust</p>
-          <h2 className="mt-1 text-2xl font-black text-white">为什么 FreightCheck AI 坚持不承诺全网最低价？</h2>
-          <div className="mt-5 space-y-3">
-            {[
-              "跨境物流价格瞬息万变，低价往往伴随着慢船、偷换渠道或中途跑路。",
-              "我们是独立的第三方体检机构，不收取货代佣金，只帮卖家做风控，不提供实际物流承运。",
-              "省下的隐形加费往往比表面的单价优惠更重要。少踩一个坑就是卖家的纯利润。",
-            ].map((truth, index) => (
-              <div key={truth} className="flex gap-3 rounded-2xl border border-slate-800 bg-slate-950/50 p-4">
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-sm font-black text-emerald-300">
-                  {index + 1}
-                </span>
-                <p className="text-sm font-semibold leading-6 text-slate-300">{truth}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="mt-6 rounded-3xl border border-slate-800 bg-slate-900/60 p-6 text-center shadow-2xl shadow-black/30 backdrop-blur-md">
-        <p className="text-sm font-bold text-slate-400">Virality Poster Modal Builder</p>
-        <h2 className="mt-1 text-2xl font-black text-white">生成可转发的报价体检海报</h2>
-        <button
-          onClick={() => setPosterOpen(true)}
-          className="mt-5 inline-flex items-center justify-center gap-3 rounded-2xl bg-indigo-500 px-6 py-4 text-base font-black text-white shadow-glow transition hover:bg-indigo-400"
-        >
-          <Camera className="h-5 w-5" />
-          生成我的报价体检海报
-        </button>
-      </section>
-    </div>
+    </section>
   );
 }
 
-function RiskBreakdown({ formData, result }) {
-  const freightRisk =
-    result.score >= 85 ? ["Low", "报价处于合理区间，基础运费波动可控。"] : result.score >= 70 ? ["Medium", "报价有偏离，需要压实费用口径。"] : ["High", "报价偏离明显，需暂停确认。"];
-
-  const risks = [
-    {
-      title: "基础运费波动",
-      level: freightRisk[0],
-      desc: freightRisk[1],
-    },
-    {
-      title: "体积重套利空间",
-      level: result.isVolumetricHeavy ? "High" : "Low",
-      desc: result.isVolumetricHeavy
-        ? "泡货计费差明显，务必核对计费重和总账单。"
-        : "实重高于体积重，套利空间有限。",
-    },
-    {
-      title: "品类附加费溢价",
-      level: formData.cargoType === "敏感货" ? "High" : "Medium",
-      desc:
-        formData.cargoType === "敏感货"
-          ? "敏感货附加费容易被二次加价，需写入合同。"
-          : "当前品类仍需确认是否另收操作费。",
-    },
-    {
-      title: "尾端派送黑洞",
-      level: "Medium",
-      desc: "中风险 - 请务必确认该报价是否已经包含海外偏远地区附加费（Remote Surcharge）及私人地址费。",
-    },
-    {
-      title: "海关查验拥堵分摊",
-      level: "Low",
-      desc: "低风险 - 当前目的港清关率稳定。",
-    },
-    {
-      title: "远期爆仓排仓费风险",
-      level: "High",
-      desc: "高风险 - 目的仓（如ONT8）近期严重爆仓，谨防货代后续巧立名目加收排仓费。",
-    },
-  ];
-
+function MiniProgramHeader() {
   return (
-    <section className="mt-6 rounded-3xl border border-slate-800 bg-slate-900/60 p-6 shadow-2xl shadow-black/30 backdrop-blur-md">
-      <div className="mb-5 flex items-center gap-3">
-        <Clipboard className="h-6 w-6 text-emerald-300" />
+    <header className="flex items-center justify-between gap-3 rounded-3xl bg-white p-3 shadow-sm">
+      <div className="flex items-center gap-3">
+        <div className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-emerald-400 to-cyan-500 text-lg font-black text-white shadow-lg shadow-cyan-500/20">
+          检
+        </div>
         <div>
-          <p className="text-sm font-bold text-emerald-300">Supply Chain Risk</p>
-          <h2 className="text-2xl font-black text-white">隐藏费用拆解</h2>
+          <h2 className="text-[17px] font-black text-slate-950">货代报价体检站</h2>
+          <p className="mt-0.5 text-xs font-medium text-slate-500">少踩一个坑，多留一笔利润</p>
         </div>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {risks.map((risk) => (
-          <RiskCard key={risk.title} {...risk} />
+      <button className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-blue-300 hover:text-blue-600 active:scale-95">
+        <ArrowUpRight className="h-4 w-4" />
+      </button>
+    </header>
+  );
+}
+
+function TabNav({ activeTab, setActiveTab }) {
+  return (
+    <nav className="mt-4 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {tabs.map((tab) => (
+        <button
+          key={tab}
+          onClick={() => setActiveTab(tab)}
+          className={`shrink-0 rounded-full border px-3.5 py-2 text-xs font-black transition active:scale-95 ${
+            activeTab === tab
+              ? "border-blue-600 bg-blue-600 text-white shadow-lg shadow-blue-500/25"
+              : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-600"
+          }`}
+        >
+          {tab}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+function MiniProgramContent({ activeTab, onStart }) {
+  if (activeTab !== "首页") {
+    return (
+      <section className="mt-4 rounded-3xl bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="grid h-10 w-10 place-items-center rounded-2xl bg-blue-50 text-blue-600">
+            {activeTab === "体检" && <ClipboardList className="h-5 w-5" />}
+            {activeTab === "报价" && <Route className="h-5 w-5" />}
+            {activeTab === "分享" && <ImageIcon className="h-5 w-5" />}
+            {activeTab === "后台" && <Bot className="h-5 w-5" />}
+          </div>
+          <div>
+            <h3 className="text-base font-black text-slate-950">{activeTab}模块</h3>
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              MVP 阶段先展示核心路径，完整录入与后台流转留到下一步产品化。
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <>
+      <section className="mt-4 rounded-[28px] bg-gradient-to-br from-blue-600 via-blue-500 to-cyan-400 p-5 text-white shadow-xl shadow-blue-500/25">
+        <div className="inline-flex rounded-full bg-white/20 px-3 py-1 text-[11px] font-black backdrop-blur">
+          今日主推 · AI报价体检入口
+        </div>
+        <h1 className="mt-4 text-[25px] font-black leading-tight tracking-tight">
+          测测你的货代报价，正在被哪个坑偷走利润
+        </h1>
+        <p className="mt-3 text-sm font-medium leading-6 text-blue-50/95">
+          先用60秒测报价，不用绑定平台账号。结果可生成不暴露隐私的分享图，再引导加客服复核。
+        </p>
+        <div className="mt-5 flex gap-2">
+          <button
+            onClick={onStart}
+            className="flex-1 rounded-2xl bg-white px-4 py-3 text-sm font-black text-blue-700 shadow-sm transition hover:bg-blue-50 active:scale-[0.98]"
+          >
+            先测一票报价
+          </button>
+          <button className="flex-1 rounded-2xl border border-white/35 bg-white/10 px-4 py-3 text-sm font-black text-white transition hover:bg-white/15 active:scale-[0.98]">
+            看报价区间
+          </button>
+        </div>
+      </section>
+
+      <section className="mt-4 grid grid-cols-2 gap-3">
+        {features.map((feature) => (
+          <FeatureTile key={feature.title} {...feature} />
+        ))}
+      </section>
+    </>
+  );
+}
+
+function FeatureTile({ title, icon: Icon, desc, color }) {
+  return (
+    <article className="rounded-[22px] bg-white p-3.5 shadow-sm ring-1 ring-slate-100">
+      <div className={`grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br ${color} text-white shadow-md`}>
+        <Icon className="h-5 w-5" />
+      </div>
+      <h3 className="mt-3 text-sm font-black text-slate-950">{title}</h3>
+      <p className="mt-1.5 text-[11px] font-medium leading-5 text-slate-500">{desc}</p>
+    </article>
+  );
+}
+
+const ResultCard = React.forwardRef(function ResultCard({ highlight, onPoster }, ref) {
+  return (
+    <section
+      ref={ref}
+      className={`mt-4 rounded-[26px] bg-white p-4 shadow-sm ring-1 transition duration-500 ${
+        highlight
+          ? "scale-[1.02] ring-4 ring-cyan-300 shadow-[0_18px_44px_rgba(6,182,212,0.22)]"
+          : "ring-slate-100"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-base font-black text-slate-950">本次报价体检结果</h2>
+        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-black text-amber-700">
+          中风险
+        </span>
+      </div>
+
+      <div className="mt-4 space-y-2.5 text-sm font-semibold text-slate-700">
+        <ResultLine label="当前报价" value="￥4.8 / KG" />
+        <ResultLine label="合理区间" value="￥3.9 - ￥4.6 / KG" />
+        <ResultLine label="健康分" value="72 / 100" />
+        <ResultLine label="结论" value="价格略高，建议确认隐藏费用" />
+      </div>
+
+      <button
+        onClick={onPoster}
+        className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 px-4 py-3 text-sm font-black text-white shadow-lg shadow-slate-900/20 transition hover:bg-blue-700 active:scale-[0.98]"
+      >
+        <ImageIcon className="h-4 w-4" />
+        生成分享图
+      </button>
+    </section>
+  );
+});
+
+function ResultLine({ label, value }) {
+  return (
+    <div className="flex items-start justify-between gap-4 rounded-2xl bg-slate-50 px-3 py-2.5">
+      <span className="shrink-0 text-slate-500">{label}</span>
+      <span className="text-right font-black text-slate-950">{value}</span>
+    </div>
+  );
+}
+
+function ProductBrief({ onWechat }) {
+  return (
+    <section className="pb-28 lg:pb-6">
+      <div className="rounded-[32px] bg-white/72 p-5 shadow-[0_24px_80px_rgba(37,99,235,0.10)] ring-1 ring-white/70 backdrop-blur-xl sm:p-8 lg:p-10">
+        <div className="inline-flex items-center gap-2 rounded-full bg-cyan-50 px-4 py-2 text-sm font-black text-cyan-700 ring-1 ring-cyan-100">
+          <Sparkles className="h-4 w-4" />
+          FreightCheck AI · 微信小程序 MVP
+        </div>
+
+        <h1 className="mt-6 max-w-4xl text-4xl font-black leading-[1.05] tracking-[-0.04em] text-slate-950 sm:text-5xl lg:text-6xl">
+          小程序 MVP：先测“物流坑”，再承接支付与物流转化。
+        </h1>
+
+        <p className="mt-5 max-w-3xl text-base font-medium leading-8 text-slate-600 sm:text-lg">
+          这个 Demo 把第一版压到两个入口：货代报价体检和利润影响测试。前台只做轻量计算和分享，后台 AI 生成客服跟进底稿，核心计算先由规则完成。
+        </p>
+
+        <JourneyCard onWechat={onWechat} />
+
+        <section className="mt-5 grid gap-5 xl:grid-cols-2">
+          <ListCard title="第一版应该保留" tone="keep" items={keepList} />
+          <ListCard title="第一版暂时不做" tone="skip" items={skipList} />
+        </section>
+
+        <AiMethodCard />
+      </div>
+    </section>
+  );
+}
+
+function JourneyCard({ onWechat }) {
+  return (
+    <section className="mt-8 rounded-[28px] bg-white p-5 shadow-[0_14px_46px_rgba(15,23,42,0.08)] ring-1 ring-slate-100 sm:p-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <p className="text-sm font-black text-blue-600">USER JOURNEY</p>
+          <h2 className="mt-1 text-2xl font-black text-slate-950">客户路径</h2>
+        </div>
+        <button
+          onClick={onWechat}
+          className="inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-black text-white shadow-lg shadow-blue-500/20 transition hover:bg-blue-700 active:scale-95"
+        >
+          <MessageCircle className="h-4 w-4" />
+          加客服
+        </button>
+      </div>
+
+      <div className="mt-5 grid gap-3 md:grid-cols-5">
+        {journey.map(([title, desc], index) => (
+          <article
+            key={title}
+            className="relative rounded-3xl border border-slate-100 bg-slate-50 p-4 transition hover:-translate-y-0.5 hover:bg-white hover:shadow-md"
+          >
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-blue-600 to-cyan-500 text-xs font-black text-white">
+              {index + 1}
+            </span>
+            <h3 className="mt-4 text-sm font-black text-slate-950">{title}</h3>
+            <p className="mt-2 text-xs font-medium leading-5 text-slate-500">{desc}</p>
+          </article>
         ))}
       </div>
     </section>
   );
 }
 
-function PosterModal({ formData, result, onClose }) {
-  const scoreTone = getScoreTone(result.score);
-
+function ListCard({ title, tone, items }) {
+  const isKeep = tone === "keep";
   return (
-    <ModalShell onClose={onClose}>
-      <div className="w-full max-w-sm rounded-[2rem] border border-slate-700 bg-slate-950 p-4 shadow-2xl">
-        <div className="rounded-[1.5rem] border border-slate-800 bg-[radial-gradient(circle_at_top,rgba(99,102,241,0.30),transparent_42%),linear-gradient(180deg,#0f172a,#020617)] p-6">
-          <div className="flex items-center justify-between">
-            <div className="grid h-11 w-11 place-items-center rounded-2xl bg-emerald-500/15">
-              <Radar className="h-6 w-6 text-emerald-300" />
-            </div>
-            <span className="rounded-full border border-slate-700 px-3 py-1 text-[11px] font-bold text-slate-300">
-              {result.queryId}
-            </span>
-          </div>
-          <h3 className="mt-8 text-2xl font-black leading-tight text-white">我的货代报价体检报告结果</h3>
-          <div className={`mt-7 rounded-3xl border p-5 text-center ${scoreTone.panel}`}>
-            <p className={`text-7xl font-black ${scoreTone.text}`}>{result.score}</p>
-            <p className="mt-1 text-sm font-black text-slate-300">健康评分 / 100</p>
-          </div>
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <PosterStat label="我的报价" value={`￥${formData.quote}`} />
-            <PosterStat label="公允区间" value={`￥${formatMoney(result.minPrice)}-${formatMoney(result.maxPrice)}`} />
-          </div>
-          <div className="mt-5 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
-            <p className="text-xs font-semibold text-slate-400">检测渠道</p>
-            <p className="mt-1 text-lg font-black text-white">
-              {formData.channel} · {formData.market}
-            </p>
-          </div>
-          <p className="mt-7 text-center text-lg font-black leading-7 text-emerald-200">
-            发货前先体检，不给黑心货代送子弹
+    <section className="rounded-[28px] bg-white p-5 shadow-[0_14px_46px_rgba(15,23,42,0.08)] ring-1 ring-slate-100 sm:p-6">
+      <div className="flex items-center gap-3">
+        <div
+          className={`grid h-10 w-10 place-items-center rounded-2xl ${
+            isKeep ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-600"
+          }`}
+        >
+          {isKeep ? <CheckCircle2 className="h-5 w-5" /> : <X className="h-5 w-5" />}
+        </div>
+        <h2 className="text-xl font-black text-slate-950">{title}</h2>
+      </div>
+      <ul className="mt-5 space-y-3">
+        {items.map((item) => (
+          <li key={item} className="flex gap-3 text-sm font-semibold leading-6 text-slate-600">
+            <span
+              className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
+                isKeep ? "bg-emerald-500" : "bg-slate-400"
+              }`}
+            />
+            {item}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function AiMethodCard() {
+  return (
+    <section className="mt-5 rounded-[28px] bg-slate-950 p-5 text-white shadow-[0_18px_60px_rgba(15,23,42,0.20)] sm:p-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-500 shadow-lg shadow-cyan-500/20">
+          <Bot className="h-6 w-6" />
+        </div>
+        <div>
+          <p className="text-sm font-black text-cyan-300">AI BACK OFFICE</p>
+          <h2 className="mt-1 text-2xl font-black">后台 AI 的真实做法</h2>
+          <p className="mt-4 max-w-4xl text-sm font-medium leading-7 text-slate-300 sm:text-base">
+            上线时后端先用固定公式生成结构化指标，再把指标、标签和客服策略传给模型生成报告文案。这样既有“AI感”，又不会让模型乱算数字。
           </p>
         </div>
+      </div>
+    </section>
+  );
+}
+
+function BottomCta({ onWechat }) {
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/60 bg-white/82 px-4 py-3 shadow-[0_-12px_40px_rgba(15,23,42,0.08)] backdrop-blur-xl">
+      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 sm:flex-row">
+        <p className="text-center text-sm font-black text-slate-700 sm:text-left">
+          需要给销售团队演示？先用这个 MVP 路径承接第一批客户咨询。
+        </p>
         <button
-          onClick={onClose}
-          className="mt-4 w-full rounded-2xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-black text-slate-100 transition hover:bg-slate-800"
+          onClick={onWechat}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-slate-950 px-5 py-3 text-sm font-black text-white shadow-xl shadow-slate-900/15 transition hover:bg-blue-700 active:scale-95 sm:w-auto"
         >
-          关闭海报
+          <Send className="h-4 w-4" />
+          领取本周报价避坑表
         </button>
       </div>
+    </div>
+  );
+}
+
+function PosterModal({ onClose, onCopy }) {
+  return (
+    <ModalShell onClose={onClose}>
+      <div className="w-full max-w-sm rounded-[32px] bg-white p-4 shadow-2xl">
+        <div className="rounded-[26px] bg-gradient-to-br from-blue-600 via-blue-500 to-cyan-400 p-6 text-white">
+          <div className="flex items-center justify-between">
+            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-white/18 text-xl font-black backdrop-blur">
+              检
+            </div>
+            <span className="rounded-full bg-white/18 px-3 py-1 text-xs font-black backdrop-blur">
+              FC-2026-7821
+            </span>
+          </div>
+          <h3 className="mt-8 text-2xl font-black leading-tight">我的货代报价体检结果</h3>
+
+          <div className="mt-6 rounded-3xl bg-white p-5 text-slate-950 shadow-xl">
+            <PosterLine label="报价健康等级" value="中风险" />
+            <PosterLine label="健康分" value="72 / 100" />
+            <PosterLine label="建议" value="确认尾端派送、排仓费、查验费" />
+            <PosterLine label="查询 ID" value="FC-2026-7821" />
+          </div>
+
+          <p className="mt-6 text-center text-base font-black leading-7">
+            发货前先体检报价，少踩一个坑就是利润。
+          </p>
+
+          <div className="mx-auto mt-5 grid h-20 w-20 place-items-center rounded-2xl bg-white/20">
+            <QrCode className="h-9 w-9" />
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <button
+            onClick={onCopy}
+            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-blue-600 px-4 py-3 text-sm font-black text-white transition hover:bg-blue-700 active:scale-95"
+          >
+            <Copy className="h-4 w-4" />
+            复制海报文案
+          </button>
+          <button
+            onClick={onClose}
+            className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-black text-slate-700 transition hover:bg-slate-100 active:scale-95"
+          >
+            关闭
+          </button>
+        </div>
+      </div>
     </ModalShell>
+  );
+}
+
+function PosterLine({ label, value }) {
+  return (
+    <div className="border-b border-slate-100 py-3 last:border-0">
+      <p className="text-xs font-black text-slate-400">{label}</p>
+      <p className="mt-1 text-base font-black text-slate-950">{value}</p>
+    </div>
   );
 }
 
 function WechatModal({ onClose }) {
   return (
     <ModalShell onClose={onClose}>
-      <div className="w-full max-w-md rounded-3xl border border-slate-700 bg-slate-900 p-6 text-center shadow-2xl">
-        <div className="mx-auto grid aspect-square w-56 place-items-center rounded-3xl border border-slate-300 bg-slate-200 text-lg font-black text-slate-600">
-          微信二维码占位符
+      <div className="w-full max-w-md rounded-[32px] bg-white p-6 text-center shadow-2xl">
+        <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-600">
+          <MessageCircle className="h-7 w-7" />
         </div>
-        <p className="mt-5 text-base font-bold leading-8 text-slate-100">
-          扫描主理人微信，发送暗号「ROUTE2026」，立即加入跨境物流拼舱监督群，获取每周精选底价报告。
+        <h2 className="mt-4 text-2xl font-black text-slate-950">领取本周货代报价避坑表</h2>
+        <p className="mt-3 text-sm font-semibold leading-7 text-slate-600">
+          添加主理人微信，发送：
+          <span className="mx-1 rounded-lg bg-slate-100 px-2 py-1 font-black text-slate-950">
+            ROUTE2026
+          </span>
+          领取：
         </p>
+
+        <div className="mt-4 space-y-2 text-left">
+          {["美西 / 美东 / 欧洲报价区间", "隐藏费用清单", "反问货代模板"].map((item) => (
+            <div key={item} className="flex items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm font-black text-slate-700">
+              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+              {item}
+            </div>
+          ))}
+        </div>
+
+        <div className="mx-auto mt-5 grid h-[150px] w-[150px] place-items-center rounded-3xl bg-slate-100 text-sm font-black text-slate-400 ring-1 ring-slate-200">
+          [微信二维码]
+        </div>
+
         <button
           onClick={onClose}
-          className="mt-5 w-full rounded-2xl bg-indigo-500 px-4 py-3 text-sm font-black text-white transition hover:bg-indigo-400"
+          className="mt-5 w-full rounded-2xl bg-slate-950 px-4 py-3 text-sm font-black text-white transition hover:bg-blue-700 active:scale-95"
         >
           我知道了
         </button>
@@ -693,185 +562,19 @@ function WechatModal({ onClose }) {
   );
 }
 
-function FloatingFootbar({ setWechatOpen }) {
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-slate-950/88 px-4 py-3 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 sm:flex-row">
-        <p className="text-center text-sm font-bold leading-6 text-slate-200 sm:text-left">
-          📊 想要免费获取本周最新美西/美东/欧洲全航线庄家一手底价区间表与防宰白皮书？
-        </p>
-        <button
-          onClick={() => setWechatOpen(true)}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-emerald-500 px-5 py-3 text-sm font-black text-slate-950 shadow-emerald transition hover:bg-emerald-400 sm:w-auto"
-        >
-          <MessageCircle className="h-5 w-5" />
-          微信领取避坑价格表
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function ModalShell({ children, onClose }) {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/82 p-4 backdrop-blur-xl">
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-slate-950/45 p-4 backdrop-blur-md">
       <button
-        aria-label="关闭"
+        aria-label="关闭弹窗"
         onClick={onClose}
-        className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full border border-slate-700 bg-slate-900 text-slate-200 transition hover:bg-slate-800"
+        className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white text-slate-700 shadow-lg transition hover:bg-slate-100 active:scale-95"
       >
         <X className="h-5 w-5" />
       </button>
       {children}
     </div>
   );
-}
-
-function SelectField({ label, value, onChange, options, placeholder }) {
-  return (
-    <label className="block">
-      <span className="mb-2 block text-sm font-bold text-slate-300">{label}</span>
-      <div className="relative">
-        <select
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          className="h-[52px] w-full appearance-none rounded-2xl border border-slate-700 bg-slate-950/70 px-4 py-3 pr-11 text-sm font-semibold text-white outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10"
-        >
-          <option value="">{placeholder}</option>
-          {options.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-      </div>
-    </label>
-  );
-}
-
-function InputField({ label, unit, value, onChange, placeholder, type = "text" }) {
-  return (
-    <label className="block">
-      <span className="mb-2 block text-sm font-bold text-slate-300">{label}</span>
-      <div className="relative">
-        <input
-          type={type}
-          min={type === "number" ? "0" : undefined}
-          step={type === "number" ? "0.01" : undefined}
-          value={value}
-          placeholder={placeholder}
-          onChange={(event) => onChange(event.target.value)}
-          className="h-[52px] w-full rounded-2xl border border-slate-700 bg-slate-950/70 px-4 py-3 pr-20 text-sm font-semibold text-white outline-none transition placeholder:text-slate-600 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10"
-        />
-        {unit && (
-          <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-slate-500">
-            {unit}
-          </span>
-        )}
-      </div>
-    </label>
-  );
-}
-
-function MetricPill({ icon, label }) {
-  return (
-    <div className="flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900/50 px-4 py-3 backdrop-blur-md">
-      <span className="text-emerald-300 [&>svg]:h-5 [&>svg]:w-5">{icon}</span>
-      <span className="font-bold">{label}</span>
-    </div>
-  );
-}
-
-function QuotePanel({ label, value, foot, tone }) {
-  const toneClass =
-    tone === "emerald"
-      ? "border-emerald-400/20 bg-emerald-500/10 text-emerald-200"
-      : "border-indigo-400/20 bg-indigo-500/10 text-indigo-200";
-
-  return (
-    <div className={`rounded-3xl border p-5 ${toneClass}`}>
-      <p className="text-sm font-bold text-slate-300">{label}</p>
-      <p className="mt-3 text-3xl font-black tracking-normal text-white sm:text-4xl">{value}</p>
-      <p className="mt-2 text-sm font-bold">{foot}</p>
-    </div>
-  );
-}
-
-function RiskCard({ title, level, desc }) {
-  const tone =
-    level === "High"
-      ? "border-rose-400/25 bg-rose-500/10 text-rose-200"
-      : level === "Medium"
-        ? "border-amber-400/25 bg-amber-500/10 text-amber-200"
-        : "border-emerald-400/25 bg-emerald-500/10 text-emerald-200";
-
-  return (
-    <div className="rounded-3xl border border-slate-800 bg-slate-950/45 p-5">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-black text-white">{title}</h3>
-        <span className={`rounded-full border px-3 py-1 text-xs font-black ${tone}`}>{level}</span>
-      </div>
-      <p className="mt-4 text-sm font-semibold leading-6 text-slate-400">{desc}</p>
-    </div>
-  );
-}
-
-function PosterStat({ label, value }) {
-  return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-      <p className="text-xs font-semibold text-slate-400">{label}</p>
-      <p className="mt-1 text-xl font-black text-white">{value}</p>
-    </div>
-  );
-}
-
-function getScoreTone(score) {
-  if (score >= 85) {
-    return {
-      text: "text-emerald-300",
-      bg: "bg-emerald-500/10",
-      iconBg: "bg-emerald-500/15",
-      border: "border-emerald-400/30",
-      shadow: "shadow-emerald",
-      panel: "border-emerald-400/25 bg-emerald-500/10 text-emerald-100",
-    };
-  }
-
-  if (score >= 70) {
-    return {
-      text: "text-amber-300",
-      bg: "bg-amber-500/10",
-      iconBg: "bg-amber-500/15",
-      border: "border-amber-400/30",
-      shadow: "shadow-amber",
-      panel: "border-amber-400/25 bg-amber-500/10 text-amber-100",
-    };
-  }
-
-  return {
-    text: "text-rose-300",
-    bg: "bg-rose-500/10",
-    iconBg: "bg-rose-500/15",
-    border: "border-rose-400/30",
-    shadow: "shadow-rose",
-    panel: "border-rose-400/25 bg-rose-500/10 text-rose-100",
-  };
-}
-
-function statusLabel(status) {
-  const labels = {
-    abnormal_low: "低价异常",
-    reasonable: "报价合理",
-    high: "价格略高",
-    abnormal_high: "严重偏高",
-  };
-
-  return labels[status] || "报价待复核";
-}
-
-function formatMoney(value) {
-  return Number(value).toFixed(1).replace(/\.0$/, ".0");
 }
 
 export default App;
